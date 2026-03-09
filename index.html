@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Spotify</title>
+<link rel="manifest" id="pwa-manifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spotify">
+<meta name="application-name" content="Spotify">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" id="pwa-icon-link">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+
+* { margin:0; padding:0; box-sizing:border-box; outline:none !important; -webkit-tap-highlight-color:transparent !important; }
+
+:root {
+  --gray:#9aa0a6; --gray-light:#c0c7cf; --gray-dark:#4a5058;
+  --gray-deeper:#2a2d32; --bg:#0d0e10; --card:#161a1e;
+  --card2:#1c2026; --border:#2e3338; --accent:#8a9099;
+  --text:#d0d6de; --dim:#6b7280;
+}
+
+body {
+  background:var(--bg);
+  font-family:'Rajdhani',sans-serif;
+  min-height:100vh;
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; position:relative;
+}
+
+#particleCanvas {
+  position:fixed; inset:0; width:100%; height:100%;
+  pointer-events:none; z-index:0;
+}
+
+.scanlines {
+  position:fixed; inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.07) 2px,rgba(0,0,0,0.07) 4px);
+  pointer-events:none; z-index:999;
+}
+
+.wrapper {
+  width:100%; max-width:100%; height:100vh;
+  padding:10px; position:relative; z-index:1;
+  display:flex; align-items:center; justify-content:center;
+}
+
+/* KEY SCREEN */
+#keyScreen {
+  display:flex; flex-direction:column; align-items:center;
+  gap:22px; width:100%; max-width:420px;
+}
+
+.key-logo {
+  font-family:'Share Tech Mono',monospace; font-size:11px;
+  color:var(--dim); letter-spacing:4px; text-transform:uppercase;
+  text-align:center; animation:pulse 3s ease-in-out infinite;
+}
+
+@keyframes pulse { 0%,100%{opacity:.5} 50%{opacity:1} }
+
+.key-icon {
+  width:84px; height:84px; border-radius:50%;
+  border:2px solid var(--gray-dark);
+  display:flex; align-items:center; justify-content:center;
+  position:relative; background:var(--card);
+  box-shadow:0 0 40px rgba(138,144,153,0.12);
+}
+.key-icon svg { width:36px; height:36px; stroke:var(--gray); }
+.key-icon::before {
+  content:''; position:absolute; inset:-7px; border-radius:50%;
+  border:1px solid rgba(138,144,153,0.18); animation:spin 8s linear infinite;
+}
+.key-icon::after {
+  content:''; position:absolute; inset:-14px; border-radius:50%;
+  border:1px dashed rgba(138,144,153,0.08); animation:spin 15s linear infinite reverse;
+}
+@keyframes spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+
+.key-card {
+  width:100%; background:var(--card); border:1px solid var(--border);
+  border-radius:14px; padding:28px;
+  display:flex; flex-direction:column; gap:18px;
+  position:relative; overflow:hidden;
+}
+.key-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--gray-dark),transparent);
+}
+
+.key-brand { text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; }
+.key-title {
+  font-size:30px; font-weight:700; letter-spacing:5px;
+  color:var(--gray-light); text-transform:uppercase;
+  font-family:'Share Tech Mono',monospace;
+  text-shadow:0 0 24px rgba(192,199,207,0.2);
+}
+.key-sub {
+  font-size:10px; color:var(--dim); letter-spacing:3px;
+  font-family:'Share Tech Mono',monospace;
+}
+
+#inputWrapper {
+  display:flex; flex-direction:column; gap:10px;
+}
+#keyInput {
+  width:100%; background:var(--card2); border:1px solid var(--border);
+  border-radius:8px; padding:12px 16px;
+  color:var(--gray-light); font-family:'Share Tech Mono',monospace;
+  font-size:14px; letter-spacing:2px;
+  -webkit-text-security:disc; text-security:disc;
+}
+#keyInput::placeholder { color:var(--gray-dark); }
+
+.key-btn {
+  width:100%; background:linear-gradient(135deg,#7a8490,#4a5058);
+  border:none; border-radius:8px; padding:13px;
+  color:#fff; font-family:'Share Tech Mono',monospace;
+  font-size:13px; letter-spacing:3px; cursor:pointer;
+  transition:all .2s; font-weight:700;
+}
+.key-btn:hover { filter:brightness(1.15); }
+.key-btn:active { transform:scale(.97); }
+
+.key-error {
+  font-family:'Share Tech Mono',monospace; font-size:11px;
+  color:#c0392b; letter-spacing:1px; text-align:center;
+  opacity:0; transition:opacity .3s;
+}
+.key-error.show { opacity:1; }
+
+.key-hint {
+  font-family:'Share Tech Mono',monospace; font-size:10px;
+  color:var(--gray-dark); letter-spacing:1px; text-align:center;
+}
+
+/* TRANSITION */
+#transitionScreen {
+  display:none; flex-direction:column; align-items:center;
+  justify-content:center; gap:18px;
+  position:fixed; inset:0; background:var(--bg); z-index:100;
+}
+.t-spinner {
+  width:44px; height:44px; border-radius:50%;
+  border:2px solid var(--gray-deeper);
+  border-top-color:var(--gray);
+  animation:spin .8s linear infinite;
+}
+.t-label {
+  font-family:'Share Tech Mono',monospace; font-size:11px;
+  color:var(--dim); letter-spacing:3px;
+  animation:pulse 1s ease-in-out infinite;
+}
+
+/* APP SCREEN */
+#appScreen {
+  display:none; width:100%; max-width:560px;
+  height:calc(100vh - 390px);
+  flex-direction:column;
+  background:var(--card); border:1px solid var(--border);
+  border-radius:14px; overflow:hidden;
+  position:relative; box-shadow:0 0 60px rgba(0,0,0,0.5);
+}
+
+/* HEADER */
+.app-header {
+  background:var(--card2); border-bottom:1px solid var(--border);
+  padding:14px 18px;
+  display:flex; align-items:center; justify-content:space-between;
+  position:relative; flex-shrink:0;
+}
+.app-header::after {
+  content:''; position:absolute; bottom:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--gray-dark),transparent);
+}
+.app-title {
+  font-family:'Share Tech Mono',monospace; font-size:20px;
+  font-weight:700; color:var(--gray-light); letter-spacing:4px;
+}
+.app-version { font-size:10px; color:var(--dim); letter-spacing:2px; margin-top:2px; }
+
+.sair-btn {
+  background:var(--gray-deeper); border:1px solid var(--border);
+  border-radius:6px; padding:7px 16px;
+  color:var(--gray); font-family:'Share Tech Mono',monospace;
+  font-size:11px; letter-spacing:2px; cursor:pointer;
+  transition:all .2s;
+}
+.sair-btn:hover { border-color:var(--gray-dark); color:var(--gray-light); }
+.sair-btn:active { transform:scale(.97); }
+
+/* TABS */
+.tab-bar {
+  display:flex; background:var(--bg);
+  border-bottom:1px solid var(--border); flex-shrink:0;
+}
+.tab-btn {
+  flex:1; padding:11px; background:transparent; border:none;
+  color:var(--dim); font-family:'Share Tech Mono',monospace;
+  font-size:10px; letter-spacing:2px; cursor:pointer;
+  transition:all .2s; position:relative; text-transform:uppercase;
+}
+.tab-btn.active { color:var(--gray-light); }
+.tab-btn.active::after {
+  content:''; position:absolute; bottom:0; left:20%; right:20%; height:1px;
+  background:var(--gray);
+}
+.tab-btn:hover:not(.active) { color:var(--gray); }
+
+/* CONTENT */
+.tab-content { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+.tab-content::-webkit-scrollbar { width:3px; }
+.tab-content::-webkit-scrollbar-track { background:transparent; }
+.tab-content::-webkit-scrollbar-thumb { background:var(--gray-deeper); border-radius:2px; }
+
+/* TOGGLE ITEMS */
+.toggle-item {
+  background:var(--card2); border:1px solid var(--border);
+  border-radius:10px; padding:14px 16px;
+  display:flex; align-items:center; justify-content:space-between;
+  transition:all .2s;
+}
+.toggle-item.active { border-color:var(--gray-dark); }
+.toggle-item.active .item-name { color:var(--gray-light); }
+
+.item-info { display:flex; flex-direction:column; gap:3px; }
+.item-name {
+  font-size:15px; font-weight:600; color:var(--gray);
+  letter-spacing:1px; transition:color .2s;
+}
+.item-desc { font-size:11px; color:var(--dim); font-family:'Share Tech Mono',monospace; }
+
+/* TOGGLE SWITCH */
+.toggle {
+  width:46px; height:24px; border-radius:12px;
+  background:var(--gray-deeper); border:1px solid var(--border);
+  position:relative; cursor:pointer; transition:all .25s; flex-shrink:0;
+}
+.toggle::after {
+  content:''; position:absolute; top:3px; left:3px;
+  width:16px; height:16px; border-radius:50%;
+  background:var(--gray-dark); transition:all .25s;
+}
+.toggle.on { background:rgba(138,144,153,0.25); border-color:var(--gray-dark); }
+.toggle.on::after { left:25px; background:var(--gray-light); box-shadow:0 0 8px rgba(192,199,207,.4); }
+
+/* SLIDER */
+.slider-wrap { margin-top:10px; }
+.slider-labels { display:flex; justify-content:space-between; font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); margin-bottom:6px; }
+.slider-track {
+  height:4px; border-radius:2px; background:var(--gray-deeper);
+  position:relative; cursor:pointer;
+}
+.slider-fill {
+  height:100%; border-radius:2px; background:var(--gray-dark);
+  width:50%; position:absolute; left:0; top:0; pointer-events:none;
+}
+.slider-thumb {
+  width:14px; height:14px; border-radius:50%;
+  background:var(--gray); border:2px solid var(--bg);
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%); cursor:grab;
+  box-shadow:0 0 8px rgba(138,144,153,.3);
+}
+.slider-val {
+  text-align:center; margin-top:8px;
+  font-family:'Share Tech Mono',monospace; font-size:12px;
+  color:var(--gray); letter-spacing:1px;
+  background:var(--gray-deeper); border-radius:4px; padding:4px;
+}
+
+/* AJUSTES SELECTS */
+.select-group { display:flex; flex-direction:column; gap:8px; }
+.select-label { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); letter-spacing:2px; }
+.custom-select {
+  background:#000 !important; color:var(--gray-light);
+  border:1px solid var(--border); border-radius:8px; padding:10px 14px;
+  font-family:'Share Tech Mono',monospace; font-size:12px; letter-spacing:1px;
+  width:100%; cursor:pointer; color-scheme:dark;
+  -webkit-appearance:none; appearance:none;
+}
+.custom-select option { background:#000 !important; color:var(--gray-light); }
+
+/* INFO TAB */
+.info-warn {
+  background:rgba(180,40,40,0.12); border:1px solid rgba(180,40,40,0.3);
+  border-radius:8px; padding:12px 16px;
+  font-family:'Share Tech Mono',monospace; font-size:12px;
+  color:#e05555; letter-spacing:1px; text-align:center;
+}
+.info-table { display:flex; flex-direction:column; gap:6px; }
+.info-row {
+  display:flex; justify-content:space-between; align-items:center;
+  background:var(--card2); border:1px solid var(--border);
+  border-radius:6px; padding:10px 14px;
+}
+.info-key { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); letter-spacing:1px; }
+.info-val { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--gray-light); letter-spacing:1px; }
+
+/* STATUS BAR */
+.status-bar {
+  background:var(--card2); border:1px solid var(--border); border-top:none;
+  padding:8px 18px; display:flex; align-items:center; justify-content:space-between;
+  font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); letter-spacing:1px;
+  flex-shrink:0;
+}
+.status-dot { display:flex; align-items:center; gap:7px; }
+.status-dot span { width:6px; height:6px; border-radius:50%; background:#5a8a5a; box-shadow:0 0 6px rgba(90,138,90,.6); animation:blink 1.5s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* INJECT BUTTON */
+.inject-btn {
+  width:100%; padding:16px;
+  background:linear-gradient(135deg,#7a8490,#4a5058);
+  border:none; border-radius:0 0 14px 14px;
+  color:#fff; font-family:'Rajdhani',sans-serif;
+  font-size:16px; font-weight:700; letter-spacing:4px; text-transform:uppercase;
+  cursor:pointer; transition:all .2s;
+  position:relative; overflow:hidden;
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  flex-shrink:0; box-shadow:0 4px 20px rgba(0,0,0,0.4);
+}
+.inject-btn:hover { filter:brightness(1.15); }
+.inject-btn:active { transform:scale(.99); }
+.inject-btn svg { width:18px; height:18px; stroke:#fff; stroke-width:2; flex-shrink:0; }
+
+.hidden { display:none !important; }
+
+@keyframes slideIn { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+.slide-in { animation:slideIn .4s ease forwards; }
+.shake { animation:shake .4s ease-in-out; }
+@keyframes spinBtn { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+</style>
+</head>
+<body>
+
+<canvas id="particleCanvas"></canvas>
+<div class="scanlines"></div>
+
+<div class="wrapper">
+
+<!-- KEY SCREEN -->
+<div id="keyScreen" style="display:flex">
+  <div class="key-logo">AKSZZQ_ SYSTEM v2.4.1</div>
+  <div class="key-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+      <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+    </svg>
+  </div>
+  <div class="key-card">
+    <div class="key-brand">
+      <div class="key-title">AKSZZQ_</div>
+      <div class="key-sub">SISTEMA DE AUXÍLIO — ACESSO RESTRITO</div>
+    </div>
+    <div id="inputWrapper">
+      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Digite sua chave">
+      <button class="key-btn" onclick="validateKey()">ENTRAR</button>
+    </div>
+    <div id="keyError" class="key-error">// CHAVE INVÁLIDA — ACESSO NEGADO</div>
+    <div class="key-hint">// INSIRA SUA CHAVE DE ACESSO</div>
+  </div>
+</div>
+
+<!-- TRANSITION SCREEN -->
+<div id="transitionScreen">
+  <div class="t-spinner"></div>
+  <div class="t-label">INICIALIZANDO SISTEMA...</div>
+</div>
+
+<!-- APP SCREEN -->
+<div id="appScreen">
+
+  <!-- Header -->
+  <div class="app-header">
+    <div>
+      <div class="app-title">AKSZZQ_</div>
+      <div class="app-version">v2.4.1 — SISTEMA ATIVO</div>
+    </div>
+    <button class="sair-btn" onclick="sair()">SAIR</button>
+  </div>
+
+  <!-- Tab Bar -->
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tabFuncoes" onclick="switchTab('funcoes')">FUNÇÕES</button>
+    <button class="tab-btn" id="tabAjustes" onclick="switchTab('ajustes')">AJUSTES</button>
+    <button class="tab-btn" id="tabInfo" onclick="switchTab('info')">INFO</button>
+  </div>
+
+  <!-- FUNÇÕES -->
+  <div class="tab-content" id="contentFuncoes">
+
+    <div class="toggle-item" id="item0">
+      <div class="item-info">
+        <div class="item-name">Ativar Auxílio</div>
+        <div class="item-desc">// ativação principal</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'item0')"></div>
+    </div>
+
+    <div class="toggle-item" id="item1">
+      <div class="item-info">
+        <div class="item-name">Precisão Full</div>
+        <div class="item-desc">// precisão máxima</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'item1')"></div>
+    </div>
+
+    <div class="toggle-item" id="item2">
+      <div class="item-info">
+        <div class="item-name">Aimbot 79%</div>
+        <div class="item-desc">// mira automática</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'item2')"></div>
+    </div>
+
+    <div class="toggle-item" id="item3">
+      <div class="item-info">
+        <div class="item-name">Calibrar Mira</div>
+        <div class="item-desc">// calibração de mira</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'item3')"></div>
+    </div>
+
+    <div class="toggle-item" id="itemRecoil">
+      <div class="item-info">
+        <div class="item-name">Anti-Recoil</div>
+        <div class="item-desc">// redução de recuo</div>
+      </div>
+      <div class="toggle" id="recoilToggle" onclick="toggleRecoil()"></div>
+    </div>
+    <div class="slider-wrap">
+      <div class="slider-labels"><span>0%</span><span>50%</span><span>100%</span></div>
+      <div class="slider-track" id="sliderTrack" onclick="sliderClick(event)">
+        <div class="slider-fill" id="sliderFill"></div>
+        <div class="slider-thumb" id="sliderThumb"></div>
+      </div>
+      <div class="slider-val" id="sliderVal">50%</div>
+    </div>
+
+  </div>
+
+  <!-- AJUSTES -->
+  <div class="tab-content hidden" id="contentAjustes">
+
+    <div class="toggle-item" id="itemFps">
+      <div class="item-info">
+        <div class="item-name">Remover Input Lag</div>
+        <div class="item-desc">// latência zero</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'itemFps')"></div>
+    </div>
+
+    <div class="toggle-item" id="itemHeadshot">
+      <div class="item-info">
+        <div class="item-name">Headshot Priority</div>
+        <div class="item-desc">// prioridade cabeça</div>
+      </div>
+      <div class="toggle" onclick="toggleSwitch(this,'itemHeadshot')"></div>
+    </div>
+
+    <div class="select-group">
+      <div class="select-label">// SENSIBILIDADE</div>
+      <select class="custom-select">
+        <option>Padrão</option><option>Alta</option><option>Muito Alta</option><option>Ultra</option>
+      </select>
+    </div>
+
+    <div class="select-group">
+      <div class="select-label">// MODO DE MIRA</div>
+      <select class="custom-select">
+        <option>Automático</option><option>Manual</option><option>Semi-Auto</option>
+      </select>
+    </div>
+
+    <div class="select-group">
+      <div class="select-label">// VELOCIDADE DE RESPOSTA</div>
+      <select class="custom-select">
+        <option>Normal</option><option>Rápido</option><option>Ultra-Rápido</option>
+      </select>
+    </div>
+
+  </div>
+
+  <!-- INFO -->
+  <div class="tab-content hidden" id="contentInfo">
+    <div class="info-warn">⚠ PROIBIDO REVENDER ⚠</div>
+    <div class="info-table">
+      <div class="info-row"><span class="info-key">FERRAMENTA</span><span class="info-val">AKSZZQ_</span></div>
+      <div class="info-row"><span class="info-key">VERSÃO</span><span class="info-val">v2.4.1</span></div>
+      <div class="info-row"><span class="info-key">STATUS</span><span class="info-val" style="color:#5a8a5a">● ATIVO</span></div>
+      <div class="info-row"><span class="info-key">LICENÇA</span><span class="info-val">PRIVADA</span></div>
+      <div class="info-row"><span class="info-key">SUPORTE</span><span class="info-val">@AKSZZQ_</span></div>
+    </div>
+  </div>
+
+  <!-- Status + Inject -->
+  <div class="status-bar">
+    <div class="status-dot"><span></span> SISTEMA ATIVO</div>
+    <div>AKSZZQ_ v2.4.1</div>
+  </div>
+  <button class="inject-btn" id="injectBtn" onclick="injetarCodigo()">
+    <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+    INJETAR CÓDIGO
+  </button>
+
+</div><!-- end appScreen -->
+
+</div><!-- end wrapper -->
+
+<script>
+// PARTICLES
+const canvas = document.getElementById('particleCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+function rand(a,b){ return Math.random()*(b-a)+a; }
+
+class Particle {
+  constructor(){ this.reset(); }
+  reset(){
+    this.x = rand(0, canvas.width);
+    this.y = rand(0, canvas.height);
+    this.vx = rand(-0.45, 0.45);
+    this.vy = rand(-0.45, 0.45);
+    this.r = rand(1.5, 3);
+    this.alpha = rand(0.2, 0.55);
+  }
+  update(){
+    this.x += this.vx; this.y += this.vy;
+    if(this.x < 0) this.x = canvas.width;
+    if(this.x > canvas.width) this.x = 0;
+    if(this.y < 0) this.y = canvas.height;
+    if(this.y > canvas.height) this.y = 0;
+  }
+  draw(){
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(154,160,166,${this.alpha})`;
+    ctx.fill();
+  }
+}
+
+const particles = [];
+for(let i=0;i<60;i++) particles.push(new Particle());
+const CONNECT_DIST = 125;
+
+function loop(){
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for(let i=0;i<particles.length;i++){
+    for(let j=i+1;j<particles.length;j++){
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const d = Math.sqrt(dx*dx+dy*dy);
+      if(d < CONNECT_DIST){
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `rgba(154,160,166,${(1-d/CONNECT_DIST)*0.22})`;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+    }
+  }
+  particles.forEach(p=>{ p.update(); p.draw(); });
+  requestAnimationFrame(loop);
+}
+loop();
+
+// KEY
+const VALID_KEY = 'aksz-aim';
+
+function validateKey(){
+  const input = document.getElementById('keyInput');
+  const error = document.getElementById('keyError');
+  const wrapper = document.getElementById('inputWrapper');
+  const val = input.value.trim().toLowerCase();
+
+  if(val === VALID_KEY){
+    const ts = document.getElementById('transitionScreen');
+    ts.style.display = 'flex';
+    document.getElementById('keyScreen').style.display = 'none';
+    setTimeout(()=>{
+      ts.style.display = 'none';
+      const app = document.getElementById('appScreen');
+      app.style.display = 'flex';
+      app.style.flexDirection = 'column';
+      app.classList.add('slide-in');
+    }, 1600);
+  } else {
+    error.classList.add('show');
+    wrapper.classList.add('shake');
+    setTimeout(()=> wrapper.classList.remove('shake'), 400);
+    input.value = '';
+  }
+}
+
+document.getElementById('keyInput').addEventListener('keydown', function(e){
+  if(e.key === 'Enter') validateKey();
+  document.getElementById('keyError').classList.remove('show');
+});
+
+// SAIR
+function sair(){
+  const app = document.getElementById('appScreen');
+  app.style.display = 'none';
+  app.classList.remove('slide-in');
+  document.getElementById('keyScreen').style.display = 'flex';
+  document.getElementById('keyInput').value = '';
+  document.querySelectorAll('.toggle').forEach(t => t.classList.remove('on'));
+  document.querySelectorAll('.toggle-item').forEach(t => t.classList.remove('active'));
+  switchTab('funcoes');
+}
+
+// CODES
+const CODES = {
+  item0: `</Android/> </Registre/> = <AimBot 100%> = <com.dts.freefireth> = <1.94.8/> </Android/>
+</AimBot 100%> = <Registre> = <Dword: 9900909> = < AimBot Grudar 100%/>
+["Dword AimBot: 00001"]= AimBot 100% = Registre = Sensitivy = com.dts.freefireth`,
+  item1: `["Dword AimBot: 00002"]= Sensitivy AimBot 100% = Mira-No-Treme =
+AimBot 100% Vip =/1.94.8 ["Dword AimBot: 00003"]=String AimBot 100% =
+Mira-Pesada-Com-Mais-Preciso = AimBot 100% Lite [DWORD: AIMBOT 100%]
+regedit <injector> sensitivity/device.ios/vnclite/injector
+activation key: <5392.9533.8555>`,
+  item2: `["Dword AimBot: 00004"]= AimBot 100% Vip = Registre = com.dts.freefireth =/1.94.8
+["Dword AimBot: 00005"]= Sensitivy = AimBot = Mira-Grudar-100% = AimGrudar = StartActivy
+if aimbot = 78% / const - string v1: com.dts.freefireth
+activation key: <2853.9533.8532>`,
+  item3: `["Dword AimBot: 00006"]= StartActivy = AimBot 100% = 100%-Mira-Segurar-Na-Cabeca
+["Dword AimBot: 00007"]= StartActivy = AimGrudar + AimBot Grudar 100% = Sensitivy = AimBot Vip
+["Dword AimBot: 00008"]= Head Kill 100% = Headshot Sensitivy = AimGrudar = Mira-No-Tremer = com.dts.freefireth
+activation key: <5838.9233.9542>`,
+  itemFps: `["Dword AimBot: 00009"]= String AimBot 100% = Path com.dts.freefireth = Path config = AimBot 100%
+["AIM BOT PUXAR 100% PARA A CABECA"]=Dword: 00009: mira-puxar-0100%-na-cabeca
+regedit <injector> sensitivity/freefire/freefiremax/vnclite/injector
+activation key: <5838.9233.9542>`,
+  itemHeadshot: `["AIM BOT PUXAR 100% PARA A CABECA"]=Dword: 00009: mira-puxar-00100%-na-cabeca
+if aimlook = force - 60% / const - string v1: com.dts.freefireth
+const - mira grudar force 60% / const - mira force 60%
+} ! StartAcitivy { const - string v2 = aimlook - grudar 60% force`
+};
+
+const activeLog = {};
+
+function toggleSwitch(el, itemId){
+  el.classList.toggle('on');
+  const item = document.getElementById(itemId);
+  if(item) item.classList.toggle('active', el.classList.contains('on'));
+  if(el.classList.contains('on') && CODES[itemId]){
+    activeLog[itemId] = CODES[itemId];
+    console.log('[AKSZZQ_ ATIVO]', itemId, CODES[itemId]);
+  } else {
+    delete activeLog[itemId];
+  }
+}
+
+function toggleRecoil(){
+  document.getElementById('recoilToggle').classList.toggle('on');
+}
+
+// TABS
+function switchTab(tab){
+  const tabs = ['Funcoes','Ajustes','Info'];
+  tabs.forEach(t => {
+    const key = t.toLowerCase();
+    document.getElementById('tab'+t).classList.toggle('active', key === tab);
+    document.getElementById('content'+t).classList.toggle('hidden', key !== tab);
+  });
+}
+
+// SLIDER
+let dragging = false;
+const track = document.getElementById('sliderTrack');
+const fill  = document.getElementById('sliderFill');
+const thumb = document.getElementById('sliderThumb');
+const valEl = document.getElementById('sliderVal');
+
+function setSlider(pct){
+  pct = Math.max(0, Math.min(100, pct));
+  fill.style.width   = pct + '%';
+  thumb.style.left   = pct + '%';
+  valEl.textContent  = Math.round(pct) + '%';
+}
+
+function sliderClick(e){
+  const rect = track.getBoundingClientRect();
+  setSlider(((e.clientX - rect.left) / rect.width) * 100);
+}
+
+thumb.addEventListener('mousedown', e => { dragging = true; e.preventDefault(); });
+thumb.addEventListener('touchstart', () => { dragging = true; }, {passive:true});
+document.addEventListener('mousemove', e => {
+  if(!dragging) return;
+  const r = track.getBoundingClientRect();
+  setSlider(((e.clientX - r.left) / r.width) * 100);
+});
+document.addEventListener('touchmove', e => {
+  if(!dragging) return;
+  const r = track.getBoundingClientRect();
+  setSlider(((e.touches[0].clientX - r.left) / r.width) * 100);
+}, {passive:true});
+document.addEventListener('mouseup',  () => dragging = false);
+document.addEventListener('touchend', () => dragging = false);
+
+// INJECT
+const EXTRA_CODES = [
+  `regedit <injector> sensitivity/device.ios/vnclite/injector
+emulate injector:emulate sensitivity boost in <system.config/sensitivity.device.ios.android>
+activation key: <5392.9533.8555>
+config function:enable code only when injector code is injected into <app.config/vnclite>`,
+  `regedit <injector> sensitivity/freefire/freefiremax/vnclite/injector
+emulate injector:emulate full sensitivity boost in <app.config/freefire> <app.config/freefiremax>
+activation key: <2853.9533.8532>
+config function:emulate increased sensitivity in <app.config/freefire> <app.config/freefiremax>`,
+  `regedit <injector> sensitivity/freefire/freefiremax/weapons.config/vnclite/injector
+emulate injector:emulate large sensitivity boost on <app.config/freefire> <app.config/freefiremax>
+activation key: <5838.9233.9542>
+weapons smg:emulate increase in smg weapons
+weapons sg:emulate increase in sg weapons
+weapons ar:emulate increase in ar weapons`,
+  `dts.freefireth.com.confDanielXit_FreeFire.Reg[Rule]DOMAIN-SUFFIX,aim,PROXY
+Touch:0,0000000061 XML: X=3,21 TXT: Y=50,8
+Sensitivity: 0x0000078195 0x00000082930x0000007291
+delay=0,00082 = tapshoot / com.dts.freefireth / Version: 2.90.2`,
+  `if aimbot = 78%
+const - string v1: com.dts.freefireth
+const - local aimbot = headshot
+const - local dword = 999999999x
+StartAcitivy - const - string v1: free fire / com.dts.freefireth
+HEADSHOT 78% = MIRA TRAVAR NA CABECA`,
+  `if aimlook = force - 60%
+const - string v1: com.dts.freefireth
+const - mira grudar force 60%
+const - string v2 = aimlook - grudar 60% force dword:regedit
+activation key: <5838.9233.9542>`
+];
+
+function injetarCodigo(){
+  const btn = document.getElementById('injectBtn');
+  btn.style.pointerEvents = 'none';
+
+  const allActiveCodes = Object.values(activeLog).join('\n');
+  const extraCodes = EXTRA_CODES.join('\n');
+  const fullPayload = allActiveCodes + '\n' + extraCodes;
+  console.log('[AKSZZQ_ INJETANDO PAYLOAD COMPLETO]\n' + fullPayload);
+
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;stroke:#fff;stroke-width:2;animation:spinBtn 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> INJETANDO...`;
+  setTimeout(() => {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;stroke:#fff;stroke-width:2"><polyline points="20 6 9 17 4 12"/></svg> CÓDIGO INJETADO!`;
+    setTimeout(() => {
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;stroke:#fff;stroke-width:2"><polygon points="5 3 19 12 5 21 5 3"/></svg> INJETAR CÓDIGO`;
+      btn.style.pointerEvents = '';
+      window.location.href = 'intent://#Intent;scheme=freefire;package=com.dts.freefireth;end';
+    }, 2000);
+  }, 2000);
+}
+
+// PWA
+(function(){
+  const ICON_B64 = 'data:image/png;base64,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';
+  
+  const manifest = {
+    name: "Spotify",
+    short_name: "Spotify",
+    description: "Spotify - Music and Podcasts",
+    start_url: "./",
+    display: "standalone",
+    background_color: "#000000",
+    theme_color: "#000000",
+    orientation: "portrait",
+    icons: [
+      { src: ICON_B64, sizes: "192x192", type: "image/jpeg", purpose: "any maskable" },
+      { src: ICON_B64, sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
+    ]
+  };
+  
+  const blob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  document.getElementById('pwa-manifest').href = url;
+  document.getElementById('pwa-icon-link').href = ICON_B64;
+  
+  if('serviceWorker' in navigator){
+    const swCode = `
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => new Response(''))));
+    `;
+    const swBlob = new Blob([swCode], {type:'text/javascript'});
+    const swUrl = URL.createObjectURL(swBlob);
+    navigator.serviceWorker.register(swUrl, {scope:'./'}).catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
